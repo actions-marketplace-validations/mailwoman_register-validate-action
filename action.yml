@@ -1,5 +1,5 @@
 name: "Mailwoman Register Validate"
-description: "Offline ISO 19160-3 address register quality validation for CSV and sealed detail.db snapshots with HTML report artifacts and GitHub Step Summary."
+description: "Offline ISO 19160-3 address register QA for CSV and detail.db snapshots with HTML reports and step summaries."
 author: "Mailwoman"
 
 branding:
