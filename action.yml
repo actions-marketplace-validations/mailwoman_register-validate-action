@@ -1,0 +1,291 @@
+name: "Mailwoman Register Validate"
+description: "Offline ISO 19160-3 address register quality validation for CSV and sealed detail.db snapshots with HTML report artifacts and GitHub Step Summary."
+author: "Mailwoman"
+
+branding:
+  icon: "check-circle"
+  color: "blue"
+
+inputs:
+  input-csv:
+    description: "Path to a raw CSV address register to stage losslessly and audit offline. Mutually exclusive with input-detail."
+    required: false
+    default: ""
+  input-detail:
+    description: "Path to a sealed detail.db SQLite database to audit offline. Mutually exclusive with input-csv."
+    required: false
+    default: ""
+  country:
+    description: "Optional ISO 3166-1 alpha-2 country code (for example US, GB, FR, DE) stamped on rows when auditing input-csv."
+    required: false
+    default: ""
+  column-map:
+    description: "Optional path to a JSON column-mapping file for input-csv."
+    required: false
+    default: ""
+  license:
+    description: "Optional SPDX license expression for input-csv, written to a synthetic companion manifest for obligation checks."
+    required: false
+    default: ""
+  strict:
+    description: "Exit non-zero when error-severity ISO 19160-3 defects are found ('true' or 'false')."
+    required: false
+    default: "true"
+  diff-against:
+    description: "Optional path to a prior sealed detail.db snapshot to compute an added/modified/retired GeoJSON diff feed against."
+    required: false
+    default: ""
+  profile:
+    description: "Optional diff-feed feature property schema ('standard' or 'google-content-partners'). Only used when diff-against is set."
+    required: false
+    default: ""
+  report-name:
+    description: "Base name for generated report files and the uploaded GitHub Actions artifact."
+    required: false
+    default: "register-qa-report"
+  mailwoman-version:
+    description: "npm version of mailwoman to install when mailwoman-ref is not set."
+    required: false
+    default: "latest"
+  mailwoman-ref:
+    description: "Optional git ref (branch, tag, or commit SHA) on sister-software/mailwoman to build from source instead of installing from npm."
+    required: false
+    default: ""
+
+outputs:
+  verdict:
+    description: "Audit verdict: 'pass' or 'fail'."
+    value: ${{ steps.summarize.outputs.verdict }}
+  report-html:
+    description: "Path to the generated self-contained HTML ISO 19160-3 audit report."
+    value: ${{ steps.summarize.outputs.report-html }}
+  report-json:
+    description: "Path to the generated JSON ISO 19160-3 audit report."
+    value: ${{ steps.summarize.outputs.report-json }}
+  diff-geojson:
+    description: "Path to the generated GeoJSON diff feed when diff-against is set (empty otherwise)."
+    value: ${{ steps.summarize.outputs.diff-geojson }}
+  error-count:
+    description: "Number of error-severity ISO 19160-3 issue categories detected."
+    value: ${{ steps.summarize.outputs.error-count }}
+  warning-count:
+    description: "Number of warning-severity ISO 19160-3 issue categories detected."
+    value: ${{ steps.summarize.outputs.warning-count }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Validate action inputs
+      shell: bash
+      env:
+        INPUT_CSV: ${{ inputs.input-csv }}
+        INPUT_DETAIL: ${{ inputs.input-detail }}
+        STRICT: ${{ inputs.strict }}
+        DIFF_AGAINST: ${{ inputs.diff-against }}
+        PROFILE: ${{ inputs.profile }}
+        REPORT_NAME: ${{ inputs.report-name }}
+      run: |
+        set -euo pipefail
+        if [[ -n "$INPUT_CSV" && -n "$INPUT_DETAIL" ]]; then
+          echo "::error::Pass either input-csv or input-detail, not both."
+          exit 2
+        fi
+        if [[ -z "$INPUT_CSV" && -z "$INPUT_DETAIL" ]]; then
+          echo "::error::Missing required input: set either input-csv or input-detail."
+          exit 2
+        fi
+        if [[ "$STRICT" != "true" && "$STRICT" != "false" ]]; then
+          echo "::error::strict must be 'true' or 'false' (received: '$STRICT')."
+          exit 2
+        fi
+        if [[ -n "$PROFILE" && "$PROFILE" != "standard" && "$PROFILE" != "google-content-partners" ]]; then
+          echo "::error::profile must be 'standard' or 'google-content-partners' (received: '$PROFILE')."
+          exit 2
+        fi
+        if [[ -n "$PROFILE" && -z "$DIFF_AGAINST" ]]; then
+          echo "::error::profile requires diff-against to be set."
+          exit 2
+        fi
+        if [[ -z "$REPORT_NAME" || "$REPORT_NAME" == *"/"* || "$REPORT_NAME" == *".."* ]]; then
+          echo "::error::report-name must be a non-empty filename stem without path separators."
+          exit 2
+        fi
+
+    - name: Setup Node.js 24
+      uses: actions/setup-node@v4
+      with:
+        node-version: "24"
+
+    - name: Install Mailwoman CLI
+      id: install
+      shell: bash
+      env:
+        MAILWOMAN_VERSION: ${{ inputs.mailwoman-version }}
+        MAILWOMAN_REF: ${{ inputs.mailwoman-ref }}
+        ONNXRUNTIME_NODE_INSTALL: skip
+      run: |
+        set -euo pipefail
+        if [[ -n "$MAILWOMAN_REF" ]]; then
+          MAILWOMAN_SRC="${RUNNER_TEMP}/mailwoman-src"
+          echo "Building sister-software/mailwoman@${MAILWOMAN_REF} in ${MAILWOMAN_SRC}"
+          rm -rf "$MAILWOMAN_SRC"
+          mkdir -p "$MAILWOMAN_SRC"
+          git -C "$MAILWOMAN_SRC" init -q
+          git -C "$MAILWOMAN_SRC" remote add origin "https://github.com/sister-software/mailwoman.git"
+          git -C "$MAILWOMAN_SRC" fetch --depth 1 origin "$MAILWOMAN_REF"
+          git -C "$MAILWOMAN_SRC" checkout -q FETCH_HEAD
+
+          if ! command -v corepack >/dev/null 2>&1; then
+            npm install -g corepack
+          fi
+          corepack enable
+
+          (
+            cd "$MAILWOMAN_SRC"
+            yarn install --immutable
+            yarn compile
+          )
+
+          CLI_BIN="${MAILWOMAN_SRC}/packages/mailwoman/out/cli/main.js"
+          if [[ ! -f "$CLI_BIN" ]]; then
+            echo "::error::Compiled Mailwoman CLI not found at ${CLI_BIN}"
+            exit 1
+          fi
+          echo "cli_mode=node" >> "$GITHUB_OUTPUT"
+          echo "cli_bin=${CLI_BIN}" >> "$GITHUB_OUTPUT"
+        else
+          CLI_PREFIX="${RUNNER_TEMP}/mailwoman-npm"
+          echo "Installing mailwoman@${MAILWOMAN_VERSION} from npm into ${CLI_PREFIX}"
+          rm -rf "$CLI_PREFIX"
+          mkdir -p "$CLI_PREFIX"
+          npm install --no-audit --no-fund --prefix "$CLI_PREFIX" "mailwoman@${MAILWOMAN_VERSION}"
+
+          CLI_BIN="${CLI_PREFIX}/node_modules/.bin/mailwoman"
+          if [[ ! -x "$CLI_BIN" ]]; then
+            echo "::error::Installed Mailwoman binary not found at ${CLI_BIN}"
+            exit 1
+          fi
+          echo "cli_mode=bin" >> "$GITHUB_OUTPUT"
+          echo "cli_bin=${CLI_BIN}" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Run ISO 19160-3 register validation
+      id: validate
+      shell: bash
+      env:
+        CLI_MODE: ${{ steps.install.outputs.cli_mode }}
+        CLI_BIN: ${{ steps.install.outputs.cli_bin }}
+        INPUT_CSV: ${{ inputs.input-csv }}
+        INPUT_DETAIL: ${{ inputs.input-detail }}
+        COUNTRY: ${{ inputs.country }}
+        COLUMN_MAP: ${{ inputs.column-map }}
+        LICENSE: ${{ inputs.license }}
+        STRICT: ${{ inputs.strict }}
+        DIFF_AGAINST: ${{ inputs.diff-against }}
+        PROFILE: ${{ inputs.profile }}
+        REPORT_NAME: ${{ inputs.report-name }}
+      run: |
+        set -euo pipefail
+
+        run_cli() {
+          if [[ "$CLI_MODE" == "node" ]]; then
+            node "$CLI_BIN" "$@"
+          else
+            "$CLI_BIN" "$@"
+          fi
+        }
+
+        REPORT_DIR="${RUNNER_TEMP}/mailwoman-register-qa/${REPORT_NAME}"
+        rm -rf "$REPORT_DIR"
+        mkdir -p "$REPORT_DIR"
+
+        REPORT_JSON="${REPORT_DIR}/${REPORT_NAME}.json"
+        REPORT_HTML="${REPORT_DIR}/${REPORT_NAME}.html"
+        DIFF_GEOJSON=""
+
+        BASE_ARGS=(register validate)
+        if [[ -n "$INPUT_CSV" ]]; then
+          BASE_ARGS+=(--csv "$INPUT_CSV")
+          if [[ -n "$COUNTRY" ]]; then
+            BASE_ARGS+=(--country "$COUNTRY")
+          fi
+          if [[ -n "$COLUMN_MAP" ]]; then
+            BASE_ARGS+=(--column-map "$COLUMN_MAP")
+          fi
+          if [[ -n "$LICENSE" ]]; then
+            BASE_ARGS+=(--license "$LICENSE")
+          fi
+        else
+          BASE_ARGS+=(--detail "$INPUT_DETAIL")
+        fi
+
+        JSON_ARGS=("${BASE_ARGS[@]}" --format json --out "$REPORT_JSON")
+        if [[ -n "$DIFF_AGAINST" ]]; then
+          DIFF_GEOJSON="${REPORT_DIR}/${REPORT_NAME}.diff.geojson"
+          JSON_ARGS+=(--diff-against "$DIFF_AGAINST" --diff-out "$DIFF_GEOJSON")
+          if [[ -n "$PROFILE" ]]; then
+            JSON_ARGS+=(--profile "$PROFILE")
+          fi
+        fi
+        if [[ "$STRICT" == "true" ]]; then
+          JSON_ARGS+=(--strict)
+        fi
+
+        set +e
+        run_cli "${JSON_ARGS[@]}"
+        VALIDATE_EXIT=$?
+        set -e
+
+        if [[ ! -f "$REPORT_JSON" ]]; then
+          echo "::error::mailwoman register validate exited with status ${VALIDATE_EXIT} without writing ${REPORT_JSON}."
+          exit "${VALIDATE_EXIT:-1}"
+        fi
+
+        HTML_ARGS=("${BASE_ARGS[@]}" --format html --out "$REPORT_HTML")
+        run_cli "${HTML_ARGS[@]}"
+
+        if [[ ! -f "$REPORT_HTML" ]]; then
+          echo "::error::Failed to generate HTML audit report at ${REPORT_HTML}."
+          exit 1
+        fi
+
+        echo "report_dir=${REPORT_DIR}" >> "$GITHUB_OUTPUT"
+        echo "report_json=${REPORT_JSON}" >> "$GITHUB_OUTPUT"
+        echo "report_html=${REPORT_HTML}" >> "$GITHUB_OUTPUT"
+        echo "diff_geojson=${DIFF_GEOJSON}" >> "$GITHUB_OUTPUT"
+        echo "validate_exit=${VALIDATE_EXIT}" >> "$GITHUB_OUTPUT"
+
+    - name: Summarize ISO 19160-3 audit report
+      id: summarize
+      shell: bash
+      env:
+        REPORT_JSON: ${{ steps.validate.outputs.report_json }}
+        REPORT_HTML: ${{ steps.validate.outputs.report_html }}
+        DIFF_GEOJSON: ${{ steps.validate.outputs.diff_geojson }}
+        REPORT_NAME: ${{ inputs.report-name }}
+        STRICT: ${{ inputs.strict }}
+        VALIDATE_EXIT: ${{ steps.validate.outputs.validate_exit }}
+      run: |
+        set -euo pipefail
+        node "${{ github.action_path }}/scripts/summarize.mjs"
+
+    - name: Upload ISO 19160-3 report artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.report-name }}
+        path: ${{ steps.validate.outputs.report_dir }}
+        if-no-files-found: error
+
+    - name: Enforce strict quality gate
+      shell: bash
+      env:
+        STRICT: ${{ inputs.strict }}
+        VALIDATE_EXIT: ${{ steps.validate.outputs.validate_exit }}
+        ERROR_COUNT: ${{ steps.summarize.outputs.error-count }}
+        REPORT_NAME: ${{ inputs.report-name }}
+      run: |
+        set -euo pipefail
+        if [[ "$STRICT" == "true" && "$VALIDATE_EXIT" != "0" ]]; then
+          echo "::error::ISO 19160-3 register validation failed in strict mode (${ERROR_COUNT} error category/categories). Download the '${REPORT_NAME}' artifact for the full HTML and JSON audit reports."
+          exit "$VALIDATE_EXIT"
+        fi

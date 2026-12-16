@@ -1,0 +1,147 @@
+# SPDX-FileCopyrightText: Teffen Ellis and Mailwoman contributors
+# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
+#
+# GitLab CI template for offline ISO 19160-3 address register QA (compatible with openCode.de
+# and self-hosted EU public agency GitLab runners).
+#
+# Usage in your repository's `.gitlab-ci.yml`:
+#
+#   include:
+#     - remote: "https://raw.githubusercontent.com/mailwoman/register-validate-action/v1/templates/.gitlab-ci.yml"
+#
+#   register:validate:
+#     extends: .mailwoman_register_validate
+#     variables:
+#       REGISTER_INPUT_CSV: "data/municipal-addresses.csv"
+#       REGISTER_COUNTRY: "DE"
+#       REGISTER_STRICT: "true"
+
+.mailwoman_register_validate:
+  image: "${MAILWOMAN_NODE_IMAGE:-node:24-slim}"
+  variables:
+    MAILWOMAN_VERSION: "latest"
+    REGISTER_INPUT_CSV: ""
+    REGISTER_INPUT_DETAIL: ""
+    REGISTER_COUNTRY: ""
+    REGISTER_COLUMN_MAP: ""
+    REGISTER_LICENSE: ""
+    REGISTER_STRICT: "true"
+    REGISTER_DIFF_AGAINST: ""
+    REGISTER_DIFF_PROFILE: ""
+    REGISTER_REPORT_NAME: "register-qa-report"
+    ONNXRUNTIME_NODE_INSTALL: "skip"
+  before_script:
+    - |
+      set -euo pipefail
+      if ! command -v mailwoman >/dev/null 2>&1; then
+        npm install --no-audit --no-fund --prefix "${CI_PROJECT_DIR}/.mailwoman-cli" "mailwoman@${MAILWOMAN_VERSION}"
+        export PATH="${CI_PROJECT_DIR}/.mailwoman-cli/node_modules/.bin:${PATH}"
+      fi
+  script:
+    - |
+      set -euo pipefail
+      if [[ -n "$REGISTER_INPUT_CSV" && -n "$REGISTER_INPUT_DETAIL" ]]; then
+        echo "Error: Set either REGISTER_INPUT_CSV or REGISTER_INPUT_DETAIL, not both." >&2
+        exit 2
+      fi
+      if [[ -z "$REGISTER_INPUT_CSV" && -z "$REGISTER_INPUT_DETAIL" ]]; then
+        echo "Error: Set REGISTER_INPUT_CSV or REGISTER_INPUT_DETAIL." >&2
+        exit 2
+      fi
+
+      OUT_DIR="${CI_PROJECT_DIR}/register-qa-reports"
+      mkdir -p "$OUT_DIR"
+
+      REPORT_JSON="${OUT_DIR}/${REGISTER_REPORT_NAME}.json"
+      REPORT_HTML="${OUT_DIR}/${REGISTER_REPORT_NAME}.html"
+      REPORT_JUNIT="${OUT_DIR}/${REGISTER_REPORT_NAME}.junit.xml"
+      DIFF_GEOJSON="${OUT_DIR}/${REGISTER_REPORT_NAME}.diff.geojson"
+
+      BASE_ARGS=(register validate)
+      if [[ -n "$REGISTER_INPUT_CSV" ]]; then
+        BASE_ARGS+=(--csv "$REGISTER_INPUT_CSV")
+        [[ -n "$REGISTER_COUNTRY" ]] && BASE_ARGS+=(--country "$REGISTER_COUNTRY")
+        [[ -n "$REGISTER_COLUMN_MAP" ]] && BASE_ARGS+=(--column-map "$REGISTER_COLUMN_MAP")
+        [[ -n "$REGISTER_LICENSE" ]] && BASE_ARGS+=(--license "$REGISTER_LICENSE")
+      else
+        BASE_ARGS+=(--detail "$REGISTER_INPUT_DETAIL")
+      fi
+
+      JSON_ARGS=("${BASE_ARGS[@]}" --format json --out "$REPORT_JSON")
+      if [[ -n "$REGISTER_DIFF_AGAINST" ]]; then
+        JSON_ARGS+=(--diff-against "$REGISTER_DIFF_AGAINST" --diff-out "$DIFF_GEOJSON")
+        [[ -n "$REGISTER_DIFF_PROFILE" ]] && JSON_ARGS+=(--profile "$REGISTER_DIFF_PROFILE")
+      fi
+      [[ "$REGISTER_STRICT" == "true" ]] && JSON_ARGS+=(--strict)
+
+      set +e
+      mailwoman "${JSON_ARGS[@]}"
+      VALIDATE_EXIT=$?
+      set -e
+
+      if [[ ! -f "$REPORT_JSON" ]]; then
+        echo "Error: mailwoman register validate exited ${VALIDATE_EXIT} without writing ${REPORT_JSON}." >&2
+        exit "${VALIDATE_EXIT:-1}"
+      fi
+
+      mailwoman "${BASE_ARGS[@]}" --format html --out "$REPORT_HTML"
+
+      REPORT_JSON="$REPORT_JSON" REPORT_JUNIT="$REPORT_JUNIT" REGISTER_REPORT_NAME="$REGISTER_REPORT_NAME" node -e '
+        const fs = require("node:fs");
+        const report = JSON.parse(fs.readFileSync(process.env.REPORT_JSON, "utf8"));
+        const esc = (s) => String(s ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+
+        const checks = [
+          { name: "coordinates-non-finite", count: report.coordinates.nonFinite, severity: "error" },
+          { name: "coordinates-out-of-range", count: report.coordinates.outOfRange, severity: "error" },
+          { name: "coordinates-null-island", count: report.coordinates.nullIsland, severity: "error" },
+          { name: "license-obligation-refused", count: report.provenance.obligationFindings.length, severity: "error" },
+          { name: "stacked-coordinates", count: report.duplicates.stackedPointsCount, severity: "warning" },
+          { name: "duplicate-addresses", count: report.duplicates.duplicatePairsCount, severity: "warning" },
+          { name: "missing-street", count: report.completeness.missingStreetRaw, severity: "warning" },
+          { name: "missing-number", count: report.completeness.missingNumber, severity: "warning" },
+          { name: "header-leaks", count: report.junk.headerLeaks, severity: "warning" },
+        ];
+
+        const failures = checks.filter((c) => c.severity === "error" && c.count > 0).length;
+        const suiteName = process.env.REGISTER_REPORT_NAME || "register-qa-report";
+        const cases = checks.map((c) => {
+          if (c.severity === "error" && c.count > 0) {
+            return `  <testcase classname="iso-19160-3" name="${esc(c.name)}"><failure message="${esc(c.name)}: ${c.count} defect(s) detected" /></testcase>`;
+          }
+          return `  <testcase classname="iso-19160-3" name="${esc(c.name)}" />`;
+        });
+        const xml = [
+          `<?xml version="1.0" encoding="UTF-8"?>`,
+          `<testsuite name="${esc(suiteName)}" tests="${checks.length}" failures="${failures}" errors="0">`,
+          ...cases,
+          `</testsuite>`,
+          "",
+        ].join("\n");
+        fs.writeFileSync(process.env.REPORT_JUNIT, xml, "utf8");
+
+        console.log(`ISO 19160-3 Register Audit (${suiteName}): ${report.summary.pass ? "PASS" : "FAIL"}`);
+        console.log(`  Total rows: ${report.completeness.totalRecords}`);
+        console.log(`  Null island (0,0): ${report.coordinates.nullIsland}`);
+        console.log(`  Non-finite coords: ${report.coordinates.nonFinite}`);
+        console.log(`  Out-of-range coords: ${report.coordinates.outOfRange}`);
+        console.log(`  Stacked centroids: ${report.duplicates.stackedPointsCount} cluster(s) (${report.duplicates.stackedRecordsTotal} rows)`);
+        console.log(`  Missing street: ${report.completeness.missingStreetRaw}, missing number: ${report.completeness.missingNumber}`);
+        console.log(`  Header leaks: ${report.junk.headerLeaks}`);
+        console.log(`  Errors: ${report.summary.issueCounts.errors}, warnings: ${report.summary.issueCounts.warnings}`);
+      '
+
+      if [[ "$REGISTER_STRICT" == "true" && "$VALIDATE_EXIT" != "0" ]]; then
+        exit "$VALIDATE_EXIT"
+      fi
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - register-qa-reports/
+    reports:
+      junit: "register-qa-reports/${REGISTER_REPORT_NAME}.junit.xml"
