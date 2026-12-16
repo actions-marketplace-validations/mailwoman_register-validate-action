@@ -86,6 +86,7 @@ Set `mailwoman-ref` to a branch, tag, or commit SHA on `sister-software/mailwoma
 | `verdict` | Audit verdict: `pass` or `fail`. |
 | `report-html` | Path to the generated self-contained HTML ISO 19160-3 report. |
 | `report-json` | Path to the generated JSON ISO 19160-3 report. |
+| `report-summary` | Path to the Markdown summary written to `$GITHUB_STEP_SUMMARY`. |
 | `diff-geojson` | Path to the generated GeoJSON diff feed when `diff-against` is set (empty otherwise). |
 | `error-count` | Number of error-severity ISO 19160-3 issue categories detected. |
 | `warning-count` | Number of warning-severity ISO 19160-3 issue categories detected. |

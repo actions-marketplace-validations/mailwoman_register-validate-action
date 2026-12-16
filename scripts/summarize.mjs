@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Teffen Ellis and Mailwoman contributors
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
 
-import { appendFileSync, existsSync, readFileSync } from "node:fs"
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 
 function requireEnv(name) {
 	const value = process.env[name]
@@ -125,6 +126,8 @@ function main() {
 	)
 
 	const markdown = lines.join("\n")
+	const reportSummaryPath = join(dirname(reportJsonPath), `${reportName}.summary.md`)
+	writeFileSync(reportSummaryPath, `${markdown}\n`, "utf8")
 
 	const stepSummaryPath = process.env.GITHUB_STEP_SUMMARY
 	if (stepSummaryPath) {
@@ -136,6 +139,7 @@ function main() {
 	appendOutput("verdict", verdict)
 	appendOutput("report-html", reportHtmlPath)
 	appendOutput("report-json", reportJsonPath)
+	appendOutput("report-summary", reportSummaryPath)
 	appendOutput("diff-geojson", diffGeojsonPath)
 	appendOutput("error-count", String(errorCount))
 	appendOutput("warning-count", String(warningCount))

@@ -62,6 +62,9 @@ outputs:
   report-json:
     description: "Path to the generated JSON ISO 19160-3 audit report."
     value: ${{ steps.summarize.outputs.report-json }}
+  report-summary:
+    description: "Path to the Markdown summary written to GITHUB_STEP_SUMMARY."
+    value: ${{ steps.summarize.outputs.report-summary }}
   diff-geojson:
     description: "Path to the generated GeoJSON diff feed when diff-against is set (empty otherwise)."
     value: ${{ steps.summarize.outputs.diff-geojson }}
