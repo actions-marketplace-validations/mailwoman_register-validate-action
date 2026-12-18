@@ -101,6 +101,7 @@ include:
 
 register:validate:
   extends: .mailwoman_register_validate
+  image: node:24-slim
   variables:
     REGISTER_INPUT_CSV: "data/addresses.csv"
     REGISTER_COUNTRY: "DE"
@@ -108,7 +109,28 @@ register:validate:
     REGISTER_REPORT_NAME: "municipal-register-qa"
 ```
 
-For air-gapped runners, pre-install `mailwoman` into your custom `MAILWOMAN_NODE_IMAGE`; `before_script` skips `npm install` when `mailwoman` is already on `PATH`.
+The explicit `image:` in the hosted example also works with older `v1` templates. With a corrected template, jobs that omit `image:` use `node:24-slim` by default and can override `MAILWOMAN_NODE_IMAGE`.
+
+### Run without public internet access
+
+Copy the template from a reviewed commit into `.gitlab/mailwoman-register-validate.yml` and commit it to the consuming repository. Use a Docker runner that can access your internal registry, and an image that already has Node.js 24, Bash, and the pinned Mailwoman CLI on `PATH`. Replace the example image reference with your internal image, preferably pinned by digest.
+
+```yaml
+include:
+  - local: /.gitlab/mailwoman-register-validate.yml
+
+register:validate:
+  extends: .mailwoman_register_validate
+  image: registry.internal/ci/mailwoman-register-qa:12.7.0
+  before_script:
+    - command -v mailwoman
+  variables:
+    REGISTER_INPUT_CSV: "data/addresses.csv"
+    REGISTER_COUNTRY: "DE"
+    REGISTER_STRICT: "true"
+```
+
+`include:local` avoids a GitHub fetch when GitLab creates the pipeline. The job overrides the template’s bootstrap so it fails if the CLI is missing instead of trying npm. GitLab, the runner, and the registry must be reachable inside the isolated network.
 
 ## Example repository
 
