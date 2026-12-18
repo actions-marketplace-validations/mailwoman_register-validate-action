@@ -17,8 +17,9 @@
 #       REGISTER_STRICT: "true"
 
 .mailwoman_register_validate:
-  image: "${MAILWOMAN_NODE_IMAGE:-node:24-slim}"
+  image: "$MAILWOMAN_NODE_IMAGE"
   variables:
+    MAILWOMAN_NODE_IMAGE: "node:24-slim"
     MAILWOMAN_VERSION: "latest"
     REGISTER_INPUT_CSV: ""
     REGISTER_INPUT_DETAIL: ""
