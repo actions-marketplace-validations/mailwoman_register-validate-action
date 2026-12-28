@@ -152,4 +152,4 @@ GitHub Actions에서 검증된 합성 오류 및 정상 지자체 주소 대장 
 
 ## 라이선스
 
-`AGPL-3.0-only OR LicenseRef-Commercial` 이중 라이선스가 적용됩니다. [`LICENSE`](./LICENSE)를 참조하세요.
+이 GitHub Action과 GitLab CI 템플릿은 `Apache-2.0` 라이선스로 제공됩니다([`LICENSE`](./LICENSE) 참조). Mailwoman CLI와 컨테이너 이미지는 `AGPL-3.0-only OR LicenseRef-Commercial` 이중 라이선스를 유지합니다.

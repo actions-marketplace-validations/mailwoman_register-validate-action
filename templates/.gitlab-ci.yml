@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: Teffen Ellis and Mailwoman contributors
-# SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Commercial
+# SPDX-License-Identifier: Apache-2.0
 #
 # GitLab CI template for offline ISO 19160-3 address register QA (compatible with openCode.de
 # and self-hosted EU public agency GitLab runners).

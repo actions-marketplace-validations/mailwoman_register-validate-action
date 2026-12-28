@@ -152,4 +152,4 @@ GitHub Actions 上で検証済みの、不備あり・不備なしの合成自�
 
 ## ライセンス
 
-`AGPL-3.0-only OR LicenseRef-Commercial` のデュアルライセンスです。[`LICENSE`](./LICENSE) を参照してください。
+この GitHub Action および GitLab CI テンプレートは `Apache-2.0` ライセンスです（[`LICENSE`](./LICENSE) を参照）。Mailwoman CLI およびコンテナイメージは `AGPL-3.0-only OR LicenseRef-Commercial` のデュアルライセンスを維持します。
