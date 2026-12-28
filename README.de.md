@@ -14,7 +14,7 @@
 
 # Mailwoman Register Validate Action
 
-Offline-Qualitätsprüfung für Adressregister nach ISO 19160-3 für GitHub Actions und GitLab CI (einschließlich openCode.de und selbst gehosteter Behörden-Runner).
+Offline-Qualitätsprüfung für Adressregister nach ISO 19160-3 für GitHub Actions und GitLab CI (einschließlich openCode.de und selbst gehosteter Behörden-Runner), betrieben von [Mailwoman](https://mailwoman.post) – der Offline-Plattform für Adressintelligenz.
 
 Diese Action kapselt `mailwoman register validate`, um ein rohes CSV-Adressregister (`input-csv`) oder einen versiegelten SQLite-Schnappschuss `detail.db` (`input-detail`) ohne Aufrufe externer Geokodierungsdienste zu prüfen. Bei jedem Durchlauf erzeugt sie sowohl einen maschinenlesbaren JSON-Prüfbericht als auch einen eigenständigen HTML-Bericht nach ISO 19160-3, schreibt eine Fehlerübersichtstabelle in `$GITHUB_STEP_SUMMARY`, lädt das Berichtsartefakt über `actions/upload-artifact@v4` hoch und setzt anschließend das `--strict`-Qualitäts-Gate durch, sodass auch fehlschlagende Läufe ihren Diagnosebericht veröffentlichen.
 

@@ -14,7 +14,7 @@
 
 # Mailwoman Register Validate Action
 
-GitHub Actions および GitLab CI（openCode.de や公的機関のセルフホストランナーを含む）向けの、オフライン ISO 19160-3 住所台帳品質検証アクションです。
+オフライン住所インテリジェンス基盤 [Mailwoman](https://mailwoman.post) を基盤とした、GitHub Actions および GitLab CI（openCode.de や公的機関のセルフホストランナーを含む）向けのオフライン ISO 19160-3 住所台帳品質検証アクションです。
 
 このアクションは `mailwoman register validate` をラップし、外部ジオコーディングサービスを呼び出すことなく、生の CSV 住所台帳（`input-csv`）または封印済み SQLite `detail.db` スナップショット（`input-detail`）を監査します。実行ごとに機械可読な JSON 監査レポートと自己完結型の HTML ISO 19160-3 レポートの両方を生成し、不備のサマリー表を `$GITHUB_STEP_SUMMARY` に書き込み、`actions/upload-artifact@v4` でレポートアーティファクトをアップロードした後に `--strict` 品質ゲートを適用するため、失敗した実行でも診断レポートが確実に公開されます。
 

@@ -14,7 +14,7 @@
 
 # Mailwoman Register Validate Action
 
-Validation hors ligne de la qualité des registres d'adresses selon la norme ISO 19160-3 pour GitHub Actions et GitLab CI (y compris openCode.de et les runners auto-hébergés des administrations publiques).
+Validation hors ligne de la qualité des registres d'adresses selon la norme ISO 19160-3 pour GitHub Actions et GitLab CI (y compris openCode.de et les runners auto-hébergés des administrations publiques), propulsée par [Mailwoman](https://mailwoman.post) — la plateforme d'intelligence d'adresses hors ligne.
 
 Cette action encapsule `mailwoman register validate` pour auditer un registre d'adresses CSV brut (`input-csv`) ou un instantané SQLite scellé `detail.db` (`input-detail`) sans appeler de services de géocodage externes. À chaque exécution, elle génère un rapport d'audit JSON exploitable par machine ainsi qu'un rapport HTML autonome ISO 19160-3, écrit un tableau récapitulatif des anomalies dans `$GITHUB_STEP_SUMMARY`, téléverse l'artefact de rapport via `actions/upload-artifact@v4`, puis applique la porte de qualité `--strict` afin que les exécutions en échec publient tout de même leur rapport de diagnostic.
 

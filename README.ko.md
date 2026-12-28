@@ -14,7 +14,7 @@
 
 # Mailwoman Register Validate Action
 
-GitHub Actions 및 GitLab CI(openCode.de 및 자체 호스팅 공공기관 러너 포함)를 위한 오프라인 ISO 19160-3 주소 대장 품질 검증 액션입니다.
+오프라인 주소 인텔리전스 플랫폼 [Mailwoman](https://mailwoman.post)을 기반으로 하는 GitHub Actions 및 GitLab CI(openCode.de 및 자체 호스팅 공공기관 러너 포함)용 오프라인 ISO 19160-3 주소 대장 품질 검증 액션입니다.
 
 이 액션은 `mailwoman register validate`를 래핑하여 외부 지오코딩 서비스를 호출하지 않고 원시 CSV 주소 대장(`input-csv`) 또는 봉인된 SQLite `detail.db` 스냅샷(`input-detail`)을 감사합니다. 매 실행마다 기계 판독 가능한 JSON 감사 보고서와 자체 완결형 HTML ISO 19160-3 보고서를 모두 생성하고, 결함 요약 표를 `$GITHUB_STEP_SUMMARY`에 기록하며, `actions/upload-artifact@v4`로 보고서 아티팩트를 업로드한 뒤 `--strict` 품질 게이트를 적용하므로 실패한 실행에서도 진단 보고서가 게시됩니다.
 
