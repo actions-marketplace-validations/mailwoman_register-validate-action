@@ -152,4 +152,4 @@ Veja [`mailwoman/municipal-register-qa-example`](https://github.com/mailwoman/mu
 
 ## Licença
 
-Licenciamento duplo sob `AGPL-3.0-only OR LicenseRef-Commercial`. Consulte [`LICENSE`](./LICENSE).
+Esta GitHub Action e o modelo de GitLab CI são licenciados sob `Apache-2.0` (consulte [`LICENSE`](./LICENSE)). A CLI e a imagem de contêiner do Mailwoman permanecem sob licença dupla `AGPL-3.0-only OR LicenseRef-Commercial`.

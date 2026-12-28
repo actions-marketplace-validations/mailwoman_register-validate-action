@@ -154,6 +154,6 @@ register:validate:
 
 ## الترخيص
 
-مرخّص ترخيصًا مزدوجًا بموجب `AGPL-3.0-only OR LicenseRef-Commercial`. راجع [`LICENSE`](./LICENSE).
+يخضع إجراء GitHub Action وقالب GitLab CI هذا لترخيص `Apache-2.0` (راجع [`LICENSE`](./LICENSE)). وتبقى أداة سطر الأوامر وصورة حاوية Mailwoman تحت الترخيص المزدوج `AGPL-3.0-only OR LicenseRef-Commercial`.
 
 </div>

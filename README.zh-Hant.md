@@ -152,4 +152,4 @@ register:validate:
 
 ## 授權
 
-採 `AGPL-3.0-only OR LicenseRef-Commercial` 雙重授權。詳見 [`LICENSE`](./LICENSE)。
+此 GitHub Action 與 GitLab CI 範本採用 `Apache-2.0` 授權（詳見 [`LICENSE`](./LICENSE)）。Mailwoman CLI 與容器映像仍採 `AGPL-3.0-only OR LicenseRef-Commercial` 雙重授權。
