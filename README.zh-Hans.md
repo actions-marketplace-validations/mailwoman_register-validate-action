@@ -14,7 +14,7 @@
 
 # Mailwoman Register Validate Action
 
-面向 GitHub Actions 与 GitLab CI（包括 openCode.de 及公共机构自托管 Runner）的离线 ISO 19160-3 地址名录质量校验工具。
+面向 GitHub Actions 与 GitLab CI（包括 openCode.de 及公共机构自托管 Runner）的离线 ISO 19160-3 地址名录质量校验工具，由离线地址智能平台 [Mailwoman](https://mailwoman.post) 驱动。
 
 本 Action 封装了 `mailwoman register validate`，无需调用外部地理编码服务即可审计原始 CSV 地址名录（`input-csv`）或已封存的 SQLite `detail.db` 快照（`input-detail`）。每次运行时都会生成机器可读的 JSON 审计报告与独立完整的 HTML ISO 19160-3 报告，将缺陷摘要表写入 `$GITHUB_STEP_SUMMARY`，通过 `actions/upload-artifact@v4` 上传报告制品，随后再执行 `--strict` 质量门禁，从而保证失败的运行仍会发布诊断报告。
 
